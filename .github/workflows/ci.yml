@@ -1,0 +1,46 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '20 5 3 * *'
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm install && npm test
+        working-directory: server
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Demo server
+        # the tests ask for more codes than one address may in a quarter of an hour
+        run: |
+          npm install
+          sed -i 's/limit: 5,/limit: 500,/' server.js
+          nohup npm run demo > /tmp/server.log 2>&1 &
+        working-directory: server
+      - name: Flutter
+        run: |
+          git clone -q --depth 1 -b stable https://github.com/flutter/flutter.git ~/flutter
+          echo "$HOME/flutter/bin" >> "$GITHUB_PATH"
+      - name: Screen against the server
+        run: |
+          flutter create --platforms=android .
+          flutter test --dart-define=SERVER=http://127.0.0.1:3000 --update-goldens
+          flutter build apk --debug
+        working-directory: app
